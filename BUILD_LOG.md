@@ -251,3 +251,53 @@ CSS rules placed above `:root`, and two table rules on one line
 the integrity status used `"ok"` / `"failed"` instead of the template’s exact words
 the new render values went into a second copy of the render block, outside main()
 `groups = ...` lost its indentation. the Markdown preview in Cursor came up blank
+
+## Step 18: Evidence storage in AWS — 11-30- 2026
+**Goal:** Store evidence off my laptop, somewhere nobody can change or delete it during the retention period, not even me as the account owner.
+
+**What I did:** AWS account setup:
+learned the account uses AWS's new projects experience (each project is its own account)
+decided not to activate advanced features, since it's irreversible and removes the spend limit
+confirmed phishing-resistant MFA (WebAuthn) on my owner sign-in, and added a backup device
+created issue #16 documenting the decision: compliance mode, 24-month retention, a 1-day test first, and OIDC. It came from LinkedIn feedback.
+created a separate AWS project, grc-evidence, in us-east-2 (Ohio), isolated from CGE-P
+confirmed S3 Object Lock is available in the new experience
+1-day compliance test on a throwaway bucket:
+a normal delete only added a delete marker
+a permanent delete of the locked version was Access denied, even for me
+cleanup surprise: the test file was under variable retention with an event hold, so it stayed locked past one day. The general Edit form was refused; Turn off event hold worked. Then I deleted the file and the bucket.
+reviewed billing: $0 spent, $100 in credits, free plan until 2027-04-29. Decided to upgrade closer to then, with calendar reminders, and recorded the deadline in issue #16.
+built the real bucket:
+account regional namespace
+Block Public Access on
+SSE-S3
+Compliance mode, fixed retention, 2 years
+HTTPS-only bucket policy
+tags
+added aws/evidence-writer-policy.json (upload-only to evidence/, with a placeholder bucket name) and docs/aws-evidence-store.md. The PR closed #16.
+
+**What I learned:** WORM, versioning and delete markers
+governance vs compliance mode
+fixed retention vs event holds, and when each fits
+the account regional namespace, and why its name means keeping the bucket name out of a public repo
+how the new AWS plans work: no subscription fee, a spend limit per project, and what happens if the free plan lapses
+bucket policies: Deny with aws:SecureTransport
+IAM policies: allow only what's needed, since everything else is denied by default
+
+**GRC connection:** AU-9 and AU-9(2): evidence protected, on a separate system from the one producing it
+SC-8 and SC-28: encryption in transit and at rest
+AC-6: an upload-only policy for the collector
+CM-8: tagged and documented resources
+CM-3: console configuration recorded in the repo through a PR
+Defaults aren't requirements: the console defaulted to Governance and an event hold
+Test irreversible controls on something harmless first
+Dependency risk: the free-plan deadline, documented with an owner, a date and reminders
+Records lifecycle: written → protected → retention expires → disposed of
+Traceability: LinkedIn feedback → issue #16 → test → build → docs → closed
+
+**Obstacle:** the test file's event hold, from the retention type default
+the Edit form refused releasing the hold
+the account ID shows in the bucket name, and had to be blurred in screenshots
+the docs folder was created inside aws
+the .gitignore PR merged without its change; redone on a fresh branch
+deleted an unmerged branch whose evidence was already in the ledger; recommitted it from the folder
