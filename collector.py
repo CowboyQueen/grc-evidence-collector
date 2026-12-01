@@ -220,6 +220,7 @@ def audit_repo(headers, catalog, repo):
             "frameworks": catalog[check_id]["frameworks"],
         })
     return results
+
 def main():
     headers = {
         "Authorization": f"Bearer {load_token()}",
@@ -234,6 +235,10 @@ def main():
     filename, digest = save_evidence(results)
     print(f"\nEvidence saved: evidence/{filename}")
     print(f"SHA-256: {digest}")
+
+    errors = [r for r in results if r["status"] == "error"]
+    if errors:
+        raise SystemExit(f"{len(errors)} check(s) could not be verified; see the ERROR results above.")
 
     filename, digest = save_evidence(results)
     upload_evidence(filename)
