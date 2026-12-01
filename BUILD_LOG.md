@@ -252,52 +252,46 @@ the integrity status used `"ok"` / `"failed"` instead of the template’s exact 
 the new render values went into a second copy of the render block, outside main()
 `groups = ...` lost its indentation. the Markdown preview in Cursor came up blank
 
-## Step 18: Evidence storage in AWS — 11-30- 2026
-**Goal:** Store evidence off my laptop, somewhere nobody can change or delete it during the retention period, not even me as the account owner.
+## Step 19: Weekly evidence collection with GitHub Actions and OIDC — 12-01- 2026
 
-**What I did:** AWS account setup:
-learned the account uses AWS's new projects experience (each project is its own account)
-decided not to activate advanced features, since it's irreversible and removes the spend limit
-confirmed phishing-resistant MFA (WebAuthn) on my owner sign-in, and added a backup device
-created issue #16 documenting the decision: compliance mode, 24-month retention, a 1-day test first, and OIDC. It came from LinkedIn feedback.
-created a separate AWS project, grc-evidence, in us-east-2 (Ohio), isolated from CGE-P
-confirmed S3 Object Lock is available in the new experience
-1-day compliance test on a throwaway bucket:
-a normal delete only added a delete marker
-a permanent delete of the locked version was Access denied, even for me
-cleanup surprise: the test file was under variable retention with an event hold, so it stayed locked past one day. The general Edit form was refused; Turn off event hold worked. Then I deleted the file and the bucket.
-reviewed billing: $0 spent, $100 in credits, free plan until 2027-04-29. Decided to upgrade closer to then, with calendar reminders, and recorded the deadline in issue #16.
-built the real bucket:
-account regional namespace
-Block Public Access on
-SSE-S3
-Compliance mode, fixed retention, 2 years
-HTTPS-only bucket policy
-tags
-added aws/evidence-writer-policy.json (upload-only to evidence/, with a placeholder bucket name) and docs/aws-evidence-store.md. The PR closed #16.
+### Goal
+Get the collector running on its own every week and send the evidence straight to my locked S3 bucket, without storing any AWS keys.
 
-**What I learned:** WORM, versioning and delete markers
-governance vs compliance mode
-fixed retention vs event holds, and when each fits
-the account regional namespace, and why its name means keeping the bucket name out of a public repo
-how the new AWS plans work: no subscription fee, a spend limit per project, and what happens if the free plan lapses
-bucket policies: Deny with aws:SecureTransport
-IAM policies: allow only what's needed, since everything else is denied by default
+### What I did
+- Created the GitHub OIDC identity provider in CloudShell because the AWS console hides it on the free plan
+- Created the role `grc-evidence-github`. Its trust policy only lets the main branch of this repo use it, and its inline policy can only upload to the `evidence/` folder.
+- Built the workflow `.github/workflows/weekly-evidence.yml`. It runs every Monday at 13:23 UTC and I can also start it by hand.
+- Stored the role ARN, the bucket name and my GitHub token as secrets because Actions logs are public
+- Skipped the laptop ledger on GitHub runs since GitHub can't reach it. S3 is the record for those runs. On my laptop a missing ledger still fails.
+- Made the run fail when a check returns ERROR. A FAIL doesn't fail the run because that is a real finding, not a broken collector.
+- Tested everything against a test bucket with a 1 day lock, then switched to the real bucket. The first real file is locked until December 1, 2028.
+- Took the test bucket back out of the role policy so it only has what it needs
+- Updated `docs/aws-evidence-store.md`
 
-**GRC connection:** AU-9 and AU-9(2): evidence protected, on a separate system from the one producing it
-SC-8 and SC-28: encryption in transit and at rest
-AC-6: an upload-only policy for the collector
-CM-8: tagged and documented resources
-CM-3: console configuration recorded in the repo through a PR
-Defaults aren't requirements: the console defaulted to Governance and an event hold
-Test irreversible controls on something harmless first
-Dependency risk: the free-plan deadline, documented with an owner, a date and reminders
-Records lifecycle: written → protected → retention expires → disposed of
-Traceability: LinkedIn feedback → issue #16 → test → build → docs → closed
+### What I learned
+- OIDC gives every run its own temporary credentials, so there are no keys to leak or rotate
+- GitHub's token now includes the owner and repo IDs in the `sub` value. My trust policy looked right but didn't match. CloudTrail showed me the real value.
+- A green run can still be wrong. Every check came back ERROR from a bad token and the run still passed. That is why the run now fails on errors.
+- In Python, opening a file with "w" overwrites it without asking. Opening it with "x" refuses if the file already exists.
+- Tuple unpacking, and why you read from a dict before you save the new value into it
+- Git's pager, `git diff HEAD~1 -- file` and `git switch -c`
 
-**Obstacle:** the test file's event hold, from the retention type default
-the Edit form refused releasing the hold
-the account ID shows in the bucket name, and had to be blurred in screenshots
-the docs folder was created inside aws
-the .gitignore PR merged without its change; redone on a fresh branch
-deleted an unmerged branch whose evidence was already in the ledger; recommitted it from the folder
+### GRC connection
+- **IA-5:** No long term AWS credentials exist anywhere
+- **AC-6:** The role can only upload, and only from main
+- **AU-5:** A collection that can't verify a control now fails loudly instead of quietly
+- **AU-9:** Evidence can't be overwritten, on my laptop or in S3
+- **CA-7:** Monitoring is now continuous, every single week
+
+The ledger is append-only, so when I found a mistake in it I documented it instead of erasing it. Lines 5 and 6 stay. That is how an audit trail is supposed to work.
+
+### Obstacles
+- The console hid the identity provider settings, so I created it in CloudShell
+- A heredoc got stuck at a `>` prompt. Ctrl+C and pasting the block again fixed it.
+- AssumeRole was denied because the `sub` had `@` and ID numbers in it. I found the real value in CloudTrail and updated the trust policy.
+- Every check returned ERROR with a 401. The token secret had the wrong value, so I copied it again from my .env.
+- `main()` was calling `save_evidence` twice. Both saves landed in the same second, so the second one overwrote the first file and the ledger got a duplicate entry. The content was identical, so nothing was lost. I fixed `main()`, switched the evidence files to "x" mode, and taught the verifier to treat a duplicate with the same fingerprint as a warning and a different fingerprint as a problem.
+- I typed `git switch -fail...` instead of `git switch -c fail...` and Git read it as an option
+
+My collector runs itself now and every file it uploads is locked for 2 years. Next Monday it runs without me!!
+
