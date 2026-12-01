@@ -4,6 +4,7 @@ import json
 import os
 from datetime import datetime, timezone
 
+import boto3
 import requests
 import yaml
 
@@ -152,8 +153,30 @@ def save_evidence(results):
         f.write(body)
     with open(f"evidence/{filename}.sha256", "w") as f:
         f.write(f"{digest}  {filename}\n")
-    append_to_ledger(filename, digest, collected_at)
+    if os.getenv("GITHUB_ACTIONS") == "true":
+        print("Running on GitHub Actions: laptop ledger skipped; evidence goes to S3.")
+    else:
+        append_to_ledger(filename, digest, collected_at)
     return filename, digest
+
+
+def upload_evidence(filename):
+    """Upload an evidence file and its .sha256 to the evidence bucket, if one is configured."""
+    bucket = os.getenv("EVIDENCE_BUCKET")
+    if not bucket:
+        if os.getenv("GITHUB_ACTIONS") == "true":
+            raise SystemExit("EVIDENCE_BUCKET is not set on GitHub Actions; evidence would be lost.")
+        print("EVIDENCE_BUCKET not set: evidence kept locally only.")
+        return
+    s3 = boto3.client("s3")
+    for name in (filename, f"{filename}.sha256"):
+        s3.upload_file(
+            f"evidence/{name}",
+            bucket,
+            f"evidence/{name}",
+            ExtraArgs={"ChecksumAlgorithm": "SHA256"},
+        )
+        print(f"Uploaded {name} to S3.")
 
 
 def print_result(check_id, catalog, status, detail):
@@ -211,6 +234,9 @@ def main():
     filename, digest = save_evidence(results)
     print(f"\nEvidence saved: evidence/{filename}")
     print(f"SHA-256: {digest}")
+
+    filename, digest = save_evidence(results)
+    upload_evidence(filename)
 
   
 
