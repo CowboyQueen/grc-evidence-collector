@@ -149,9 +149,9 @@ def save_evidence(results):
     os.makedirs("evidence", exist_ok=True)
     stamp = collected_at.replace(":", "").replace("-", "")
     filename = f"evidence_{stamp}.json"
-    with open(f"evidence/{filename}", "w") as f:
+    with open(f"evidence/{filename}", "x") as f:
         f.write(body)
-    with open(f"evidence/{filename}.sha256", "w") as f:
+    with open(f"evidence/{filename}.sha256", "x") as f:
         f.write(f"{digest}  {filename}\n")
     if os.getenv("GITHUB_ACTIONS") == "true":
         print("Running on GitHub Actions: laptop ledger skipped; evidence goes to S3.")
@@ -220,6 +220,7 @@ def audit_repo(headers, catalog, repo):
             "frameworks": catalog[check_id]["frameworks"],
         })
     return results
+
 def main():
     headers = {
         "Authorization": f"Bearer {load_token()}",
@@ -232,13 +233,13 @@ def main():
         results.extend(audit_repo(headers, catalog, repo))
 
     filename, digest = save_evidence(results)
+    upload_evidence(filename)
     print(f"\nEvidence saved: evidence/{filename}")
     print(f"SHA-256: {digest}")
 
-    filename, digest = save_evidence(results)
-    upload_evidence(filename)
-
-  
+    errors = [r for r in results if r["status"] == "error"]
+    if errors:
+        raise SystemExit(f"{len(errors)} check(s) could not be verified; see the ERROR results above.")
 
 if __name__ == "__main__":
     main()

@@ -18,6 +18,7 @@ def sha256_of(path):
 def verify():
     """Check the ledger and evidence files. Returns (verified_files, problems)."""
     problems = []
+    warnings = []
     verified = []
     seen = {}
     prev = GENESIS
@@ -33,8 +34,12 @@ def verify():
 
         name = entry["file"]
         if name in seen:
-            problems.append(f"line {number}: {name} recorded twice (lines {seen[name]} and {number})")
-        seen[name] = number
+            first_line, first_digest = seen[name]
+            if entry["sha256"] == first_digest:
+                warnings.append(f"line {number}: {name} recorded again with the same fingerprint as line {first_line} (duplicate entry, evidence unchanged)")
+            else:
+                problems.append(f"line {number}: {name} recorded with a different fingerprint than line {first_line} (file was overwritten)")
+        seen[name] = (number, entry["sha256"])
 
         path = os.path.join(EVIDENCE_DIR, name)
         if not os.path.exists(path):
@@ -48,13 +53,17 @@ def verify():
         if name.endswith(".json") and name not in seen:
             problems.append(f"{name}: not in ledger (unrecorded evidence)")
 
-    return verified, problems
+    return verified, problems, warnings
 
 
 def main():
-    verified, problems = verify()
+    verified, problems, warnings = verify()
     for name in verified:
         print(f"{name}: OK")
+    if warnings:
+        print("\nWARNINGS:")
+        for w in warnings:
+            print(f"  - {w}")    
     if problems:
         print("\nINTEGRITY PROBLEMS:")
         for p in problems:
