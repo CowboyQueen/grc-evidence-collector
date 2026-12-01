@@ -62,7 +62,7 @@ def main():
 
     problems = []
     try:
-        verified, problems = verify()
+        verified, problems, _ = verify()
         if problems:
             integrity_status = "problems"
         elif name in verified:
