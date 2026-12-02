@@ -36,3 +36,25 @@ jobs:
           EVIDENCE_BUCKET: ${{ secrets.EVIDENCE_BUCKET }}
         run: python collector.py
         
+     
+      - name: Build the dashboard
+        run: python report.py
+        
+      - name: Upload the dashboard
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+  deploy:
+    needs: collect
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
