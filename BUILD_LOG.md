@@ -295,3 +295,42 @@ The ledger is append-only, so when I found a mistake in it I documented it inste
 
 My collector runs itself now and every file it uploads is locked for 2 years. Next Monday it runs without me!!
 
+## Step 20: Publish the dashboard with GitHub Pages — 12-02- 2026
+
+### Goal
+Get the dashboard off my laptop and onto a public page that updates itself every week, and have it show proof that the evidence is locked.
+
+### What I did
+- Turned on GitHub Pages with GitHub Actions as the source
+- Added two steps to the weekly workflow that build the dashboard and upload it after the evidence is collected
+- Added a separate `deploy` job that publishes the page only after collection succeeds
+- Updated the Pages actions to v5 to clear the Node.js 20 warnings
+- Wrote `s3_lock_status` in `report.py`. On GitHub runs it asks S3 for the lock on the exact evidence file the dashboard shows.
+- Added two new statuses to the dashboard. Locked shows in teal with the retain-until date. Lock not confirmed shows in red.
+- Gave the role one read-only permission, `s3:GetObjectRetention`, on `evidence/*` only
+- Gave the dashboard step the bucket name but not the GitHub token
+
+The dashboard is live at https://cowboyqueen.github.io/grc-evidence-collector/
+
+### What I learned
+- A job that uses an environment gets a different OIDC subject. Publishing inside the collect job would have broken my AWS trust policy, so it has its own job.
+- Re-run repeats an old run exactly. Run workflow starts fresh from main.
+- S3 sends back a dict, and the code has to read the real answer from it. Typing the expected answer into the code would make it always say yes.
+- One function gathers and another decides. Same pattern as my checks.
+- Jinja filters like `|lower`, and how the template turns a status into a CSS class
+- `.yml` and `.yaml` are both valid, but Git needs the exact name. Tab completion helps.
+
+### GRC connection
+- **AC-6:** The publish job has no AWS access, the collect job can't publish, and the dashboard step only gets the one secret it uses
+- **AU-9:** The dashboard shows the lock S3 actually reports for that file
+- **CA-7:** Results are public and refresh every week without me
+- **SI-2:** Updated the Pages actions before Node.js 20 is removed
+
+The dashboard only claims what it checked. If S3 can't confirm the lock, it says so in red. Same rule as the collector. Can't verify is never a pass.
+
+### Obstacles
+- Typed `.yaml` instead of `.yml` in `git add`, so the first commit didn't happen
+- Clicked Re-run instead of Run workflow and couldn't figure out why my new steps weren't there
+- Getting the S3 response right took a few tries. I kept writing the example answer instead of reading the real one.
+
+My dashboard is live and it proves its own evidence is locked. That one is going in the portfolio!!
