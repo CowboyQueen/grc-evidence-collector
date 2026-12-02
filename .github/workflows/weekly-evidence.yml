@@ -36,8 +36,9 @@ jobs:
           EVIDENCE_BUCKET: ${{ secrets.EVIDENCE_BUCKET }}
         run: python collector.py
         
-     
       - name: Build the dashboard
+        env:
+          EVIDENCE_BUCKET: ${{ secrets.EVIDENCE_BUCKET }}
         run: python report.py
         
       - name: Upload the dashboard

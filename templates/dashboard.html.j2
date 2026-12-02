@@ -43,8 +43,8 @@
   th:nth-child(2) { width: 32%; }
   th:nth-child(3) { width: 160px; }
   .integrity { margin: 20px 0 8px; padding: 12px 16px; border: 1px solid var(--line); border-left: 4px solid var(--champagne); border-radius: 8px; background: var(--panel); font-size: 14px; }
-  .integrity.verified { border-left-color: var(--teal); }
-  .integrity.problems, .integrity.not-verified { border-left-color: var(--fail); }
+  .integrity.verified, .integrity.locked { border-left-color: var(--teal); }
+  .integrity.problems, .integrity.not-verified, .integrity.lock-not-confirmed { border-left-color: var(--fail); }
   .integrity ul { margin: 6px 0 0; padding-left: 18px; }
   .fingerprint { margin-top: 6px; font: 12px 'IBM Plex Mono', monospace; color: var(--muted); word-break: break-all; }
 </style>
@@ -63,9 +63,14 @@
       <ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul>
     {% elif integrity_status == "unavailable" %}
       ledger not available; integrity not verified.
+    {% elif integrity_status == "locked" %}
+      locked in S3 in {{ lock_mode|lower }} mode until {{ lock_until }}. The S3 lock was checked on this run; the laptop ledger was not.
+    {% elif integrity_status == "lock not confirmed" %}
+      S3 could not confirm a lock on this file; integrity not verified.
     {% else %}
       this evidence file is not recorded in the ledger.
     {% endif %}
+     
     <div class="fingerprint">SHA-256: {{ fingerprint }}</div>
   </div>
 

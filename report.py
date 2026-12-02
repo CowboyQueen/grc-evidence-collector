@@ -2,6 +2,8 @@
 import json
 import os
 
+import boto3
+from botocore.exceptions import ClientError
 import yaml
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
@@ -53,6 +55,18 @@ def load_exceptions():
             lookup[(exc["repository"], exc["check_id"])] = exc
     return lookup
 
+def s3_lock_status(name):
+    """Ask S3 how an evidence file is locked. Returns (mode, retain_until), or None if it can't be confirmed."""
+    bucket = os.getenv("EVIDENCE_BUCKET")
+    if not bucket:
+        return None
+    s3 = boto3.client("s3")
+    try:
+        response = s3.get_object_retention(Bucket=bucket, Key=f"evidence/{name}")
+    except ClientError:
+        return None
+    retention = response["Retention"]
+    return retention["Mode"], retention["RetainUntilDate"]
 
 def main():
     name = newest_evidence()
@@ -72,6 +86,16 @@ def main():
     except FileNotFoundError:
         integrity_status = "unavailable"
 
+    lock_mode = None
+    lock_until = None
+    if os.getenv("GITHUB_ACTIONS") == "true":
+        lock = s3_lock_status(name)
+        if lock:
+            lock_mode, lock_until = lock
+            integrity_status = "locked"
+        else:
+            integrity_status = "lock not confirmed"
+
     exceptions = load_exceptions()
     for result in evidence["results"]:
         if result["status"] == "fail":
@@ -89,6 +113,8 @@ def main():
         fingerprint=fingerprint,
         integrity_status=integrity_status,
         problems=problems,
+        lock_mode=lock_mode,
+        lock_until=lock_until.strftime("%Y-%m-%d") if lock_until else None,
     )
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
