@@ -143,6 +143,6 @@ I built this one step at a time and wrote down every step, including the mistake
 
 ## About me
 
-I'm Juanita, a security professional moving into GRC engineering. I built and managed a cybersecurity program and I'm studying for CRISC. This project is how I'm learning to turn controls into code.
+I'm Juanita, a security professional with 8 years in IT security, moving into GRC engineering. I built and managed a cybersecurity program aligned to NIST CSF and the CIS Controls. I'm working toward the AWS Certified Cloud Practitioner, and next the GRC Engineering Club's CGE-AUD and CGE-P certifications and their hands-on project. This project is how I'm learning to turn controls into code.
 
-[LinkedIn](https://www.linkedin.com/in/juanita-lacefield-48669a26/)
+[Portfolio](https://cowboyqueen.github.io) · [LinkedIn](https://www.linkedin.com/in/juanita-lacefield-48669a26/)
