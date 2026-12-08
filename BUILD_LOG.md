@@ -384,3 +384,6 @@ The dashboard only claims what it checked. If S3 can't confirm the lock, it says
 - Getting the S3 response right took a few tries. I kept writing the example answer instead of reading the real one.
 
 My dashboard is live and it proves its own evidence is locked. That one is going in the portfolio!!
+
+## Note: Missed scheduled run — 12-07-2026
+The weekly run scheduled for 8:23 AM did not start on time, consistent with widely reported GitHub scheduler delays. I ran the workflow manually at 1:33 PM so weekly evidence stayed continuous. The scheduled run fired at 10:04 PM, about 13 hours 40 minutes late. Both runs passed. Lesson: scheduled automation needs its own monitoring. Next version adds a missed-run check.
