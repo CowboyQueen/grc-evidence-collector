@@ -5,6 +5,7 @@ checks:
     title: Default branch is protected
     description: The main branch has protected rules, so changes cannot be pushed directly without control.
     severity: high
+    platform: github
     frameworks:
       nist_800_53: [CM-3, CM-5]
       soc2: [CC8.1]
@@ -12,6 +13,7 @@ checks:
     title: Pull requests require review
     description: All pull requests must be reviewed by at least one other person before merging.
     severity: medium
+    platform: github
     frameworks:
       nist_800_53: [CM-3, SA-10]
       soc2: [CC8.1]
@@ -19,6 +21,7 @@ checks:
     title: Secret scanning is enabled
     description: Secret scanning is enabled to detect exposed credentials in sensitive code and configuration files
     severity: high
+    platform: github
     frameworks:
       nist_800_53: [IA-5, SI-4]
       soc2: [CC6.1]
@@ -26,6 +29,48 @@ checks:
     title: Dependabot security updates are enabled
     description: Dependabot security updates open a pull request to upgrade a vulnerable dependency to the minimum version that fixes it.
     severity: high
+    platform: github
     frameworks:
       nist_800_53: [RA-5, SI-2, SI-5]
       soc2: [CC7.1]
+  - id: AWS-01
+    title: Root account has MFA enabled
+    description: The AWS root user can do anything in the account, so it must require a second factor to sign in.
+    severity: high
+    platform: aws
+    frameworks:
+      nist_800_53: [IA-2(1)]
+      soc2: [CC6.1]
+  - id: AWS-02
+    title: CloudTrail is logging
+    description: CloudTrail records who made each change in the account, what they changed and when
+    severity: high
+    platform: aws
+    frameworks:
+      nist_800_53: [AU-2, AU-12]
+      soc2: [CC7.2]
+  - id: AWS-03
+    title: S3 public access is blocked for the account
+    description: Blocking public access for the whole account means no S3 bucket can be opened to the internet by mistake
+    severity: high
+    platform: aws
+    frameworks:
+      nist_800_53: [AC-3, SC-7]
+      soc2: [CC6.1]
+  - id: AWS-04
+    title: AWS Config is recording
+    description: AWS Config records each resource's settings and every change to them, so we can show what the setup looked like on any date
+    severity: medium
+    platform: aws
+    frameworks:
+      nist_800_53: [CM-8, CA-7]
+      soc2: [CC7.1]
+  - id: AWS-05
+    title: GuardDuty is enabled
+    description: GuardDuty watches account activity for threats such as stolen credentials
+    severity: medium
+    platform: aws
+    frameworks:
+      nist_800_53: [SI-4]
+      soc2: [CC7.2]
+  
