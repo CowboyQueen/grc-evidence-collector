@@ -5,6 +5,7 @@ import os
 from datetime import datetime, timezone
 
 import boto3
+from botocore.exceptions import BotoCoreError, ClientError
 import requests
 import yaml
 
@@ -133,6 +134,129 @@ CHECKS = {
     "GH-04": check_dependabot,
 }
 
+def aws_error(exc):
+    """A short reason for an AWS failure, without account details."""
+    if isinstance(exc, ClientError):
+        return exc.response["Error"]["Code"]
+    return type(exc).__name__
+
+
+def check_root_mfa(session):
+    """AWS-01: Does the root user have MFA turned on?
+
+    Returns (status, detail). Status is "pass", "fail", or "error".
+    """
+    try:
+        summary = session.client("iam").get_account_summary()["SummaryMap"]
+    except (BotoCoreError, ClientError) as exc:
+        return "error", f"Could not read the account summary ({aws_error(exc)}); could not verify."
+    if summary.get("AccountMFAEnabled") == 1:
+        return "pass", "The root user has MFA enabled."
+    return "fail", "The root user does not have MFA enabled."
+
+def check_cloudtrail_logging(session):
+    """AWS-02: Is CloudTrail logging?
+
+    Returns (status, detail). Status is "pass", "fail", or "error".
+    """
+    try:
+        cloudtrail = session.client("cloudtrail")
+        trails = cloudtrail.describe_trails()["trailList"]
+        if not trails:
+            return "fail", "No CloudTrail is set up."
+        logging_count = 0
+        for trail in trails:
+            trail_status = cloudtrail.get_trail_status(Name=trail["TrailARN"])
+            if trail_status["IsLogging"]:
+                logging_count += 1
+    except (BotoCoreError, ClientError) as exc:
+        return "error", f"Could not read CloudTrail status ({aws_error(exc)}); could not verify."
+    if logging_count > 0:
+        return "pass", f"{logging_count} of {len(trails)} trail(s) logging."
+    return "fail", f"{len(trails)} trail(s) found, but none are logging."
+
+def check_s3_public_access_block(session):
+    """AWS-03: Is S3 public access blocked for the whole account?
+
+    Returns (status, detail). Status is "pass", "fail", or "error".
+    """
+    try:
+        account_id = session.client("sts").get_caller_identity()["Account"]
+        config = session.client("s3control").get_public_access_block(AccountId=account_id)["PublicAccessBlockConfiguration"]
+    except (BotoCoreError, ClientError) as exc:
+        if aws_error(exc) == "NoSuchPublicAccessBlockConfiguration":
+            return "fail", "No account-level S3 public access block is set."
+        return "error", f"Could not read the S3 public access block ({aws_error(exc)}); could not verify."
+    settings = ["BlockPublicAcls", "IgnorePublicAcls", "BlockPublicPolicy", "RestrictPublicBuckets"]
+    off = [name for name in settings if not config.get(name)]
+    if not off:
+        return "pass", "All four S3 public access block settings are on for the account."
+    return "fail", f"These S3 public access block settings are off: {', '.join(off)}."
+
+def check_config_recording(session):
+    """AWS-04: Is AWS Config recording?
+
+    Returns (status, detail). Status is "pass", "fail", or "error".
+    """
+    try:
+        recorders = session.client("config").describe_configuration_recorder_status()["ConfigurationRecordersStatus"]
+    except (BotoCoreError, ClientError) as exc:
+        return "error", f"Could not read AWS Config status ({aws_error(exc)}); could not verify."
+    if not recorders:
+        return "fail", "No AWS Config recorder is set up."
+    if any(r.get("recording") for r in recorders):
+        return "pass", "AWS Config is recording."
+    return "fail", "An AWS Config recorder exists but is not recording."
+
+def check_guardduty_enabled(session):
+    """AWS-05: Is GuardDuty enabled?
+
+    Returns (status, detail). Status is "pass", "fail", or "error".
+    """
+    try:
+        guardduty = session.client("guardduty")
+        detector_ids = guardduty.list_detectors()["DetectorIds"]
+        if not detector_ids:
+            return "fail", "GuardDuty has not been turned on in this region."
+        status = guardduty.get_detector(DetectorId=detector_ids[0])["Status"]
+    except (BotoCoreError, ClientError) as exc:
+        return "error", f"Could not read GuardDuty status ({aws_error(exc)}); could not verify."
+    if status == "ENABLED":
+        return "pass", "GuardDuty is enabled."
+    return "fail", f"GuardDuty is {status}."
+
+AWS_CHECKS = {
+    "AWS-01": check_root_mfa,
+    "AWS-02": check_cloudtrail_logging,
+    "AWS-03": check_s3_public_access_block,
+    "AWS-04": check_config_recording,
+    "AWS-05": check_guardduty_enabled,
+}
+
+
+def audit_aws(catalog):
+    """Run every AWS check once for the account and return the results."""
+    print("\n=== AWS account ===")
+    session = boto3.Session()
+    results = []
+    for check_id, check in catalog.items():
+        if check.get("platform") != "aws":
+            continue
+        check_function = AWS_CHECKS.get(check_id)
+        if check_function is None:
+            status, detail = "error", "No code exists for this check; could not verify."
+        else:
+            status, detail = check_function(session)
+        print_result(check_id, catalog, status, detail)
+        results.append({
+            "repository": "AWS account",
+            "check_id": check_id,
+            "title": check["title"],
+            "status": status,
+            "detail": detail,
+            "frameworks": check["frameworks"],
+        })
+    return results
 
 def save_evidence(results):
     """Write results to a timestamped JSON file, with a SHA-256 hash file beside it."""
@@ -202,7 +326,9 @@ def audit_repo(headers, catalog, repo):
         }
 
     results = []
-    for check_id in catalog:
+    for check_id, check in catalog.items():
+        if check.get("platform") != "github":
+            continue
         check_function = CHECKS.get(check_id)
         if context is None:
             status, detail = "error", f"Could not read repository ({problem}); could not verify."
@@ -229,8 +355,10 @@ def main():
     catalog = load_catalog()
 
     results = []
-    for repo in REPOS:
+    for repo in REPOS: 
         results.extend(audit_repo(headers, catalog, repo))
+
+    results.extend(audit_aws(catalog))
 
     filename, digest = save_evidence(results)
     upload_evidence(filename)
